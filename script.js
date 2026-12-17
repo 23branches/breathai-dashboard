@@ -517,14 +517,9 @@ async function loadData() {
     statusLine.textContent = '';
     lastUpdatedEl.textContent = new Date().toLocaleTimeString();
 
-    // Load range accuracy separately — it's slow and shouldn't block the rest
-    const rangeGrid = document.getElementById('range-accuracy-grid');
-    rangeGrid.innerHTML = '<p class="no-data">Loading range accuracy\u2026 (this may take up to 60 seconds)</p>';
-    fetchJSON(`${prefix}/range-accuracy`)
-      .then(rangeAccuracy => renderRangeAccuracy(rangeAccuracy))
-      .catch(err => {
-        rangeGrid.innerHTML = `<p class="no-data">Could not load range accuracy: ${err.message}</p>`;
-      });
+    // Range accuracy is computed at retrain time and saved in model history,
+    // so read it from the latest entry instead of recomputing on the server.
+    renderRangeAccuracySection(latestHistory);
 
     statusLine.textContent = '';
     lastUpdatedEl.textContent = new Date().toLocaleTimeString();
@@ -533,6 +528,30 @@ async function loadData() {
   } finally {
     refreshBtn.disabled = false;
   }
+}
+
+function renderRangeAccuracySection(latestHistory) {
+  const grid = document.getElementById('range-accuracy-grid');
+  const basisNote = document.getElementById('range-accuracy-basis');
+  const data = latestHistory && latestHistory.range_accuracy;
+
+  if (!data) {
+    basisNote.textContent = '';
+    grid.innerHTML = '<p class="no-data">No range accuracy saved yet. Retrain the model to generate it.</p>';
+    return;
+  }
+
+  if (latestHistory.range_accuracy_basis === 'held_out_test') {
+    basisNote.className = 'card-sub';
+    basisNote.textContent = 'Evaluated on held-out test samples the model never saw during training. ' +
+      'Sample counts are the test samples in each range.';
+  } else {
+    basisNote.className = 'card-sub caveat';
+    basisNote.textContent = 'This retrain predates held-out range scoring: numbers include training data ' +
+      'and skew optimistic. Retrain to get honest per-range accuracy.';
+  }
+
+  renderRangeAccuracy(data);
 }
 
 function renderRangeAccuracy(data) {
